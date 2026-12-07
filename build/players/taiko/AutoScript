@@ -1,0 +1,8 @@
+#MTKAT 0.xx script
+CLI(CLI_exec cp /mnt/sd*/AutoScript/sacd_extract /)
+CLI(CLI_exec insmod /lib/modules/2.6.35/BDP/splitter.ko)
+CLI(CLI_exec /sacd_extract -S &)
+CLI(CLI_drv.sacd.tray 1)
+CLI(CLI_exec sleep 10s)
+CLI(CLI_drv.sacd.tray 0)
+CLI(CLI_drv.ir.rx.sq 0xaf000)

@@ -7,12 +7,15 @@
 # The original was compiled at -O0 (frame pointers everywhere, -O0-style
 # stack spills — verified by instruction-level calibration).
 #
-# Usage (see ../../BUILD.md):
-#   make CROSS=/path/to/arm-none-linux-gnueabi-
+# Usage (see ../build/README.md):
+#   make CROSS=/path/to/arm-none-linux-gnueabi- [SYSROOT=/path/to/sysroot]
+#
+# sacd_read.ko must be present in this directory; ../module builds it.
 
 CROSS   ?= /tc/arm-2009q3/bin/arm-none-linux-gnueabi-
-CC      := $(CROSS)gcc
-LD      := $(CROSS)gcc
+SYSROOT ?=
+CC      := $(CROSS)gcc $(if $(SYSROOT),--sysroot=$(SYSROOT))
+LD      := $(CC)
 OBJCOPY_LD := $(CROSS)ld
 
 # ENABLE_HUD=1 builds the ONE HUD into the daemon (reconstruct/tool/hud_state.c
@@ -124,7 +127,9 @@ $(BUILD)/sacd_read_ko.inc.S: Makefile sacd_read.ko
 
 # FSF gcc-4.4.1 libgcc pieces that differ from the CodeSourcery 2009q3 build
 # (proven by byte-identical reproduction of the original binary's libgcc
-# routines from vanilla FSF gcc-4.4.1 config/arm assembly).
+# routines from vanilla FSF gcc-4.4.1 config/arm assembly). An FSF toolchain
+# links them from its own libgcc; CODESOURCERY=1 links prebuilt objects.
+ifeq ($(CODESOURCERY),1)
 FSFLIBGCC_OBJS := \
 	fsflibgcc/f_L_arm_cmpdf2.o \
 	fsflibgcc/f_L_arm_cmpsf2.o \
@@ -139,6 +144,7 @@ FSFLIBGCC_OBJS := \
 	fsflibgcc/f_L_dvmd_lnx.o \
 	fsflibgcc/f_L_call_via_rX.o \
 	fsflibgcc/f_bpabi_c.o
+endif
 
 $(TARGET): $(OBJS) $(BUILD)/sacd_read_ko.o $(FSFLIBGCC_OBJS)
 	$(LD) $(LDFLAGS) -export-dynamic -o $@ $(FSFLIBGCC_OBJS) $(OBJS) $(BUILD)/sacd_read_ko.o
