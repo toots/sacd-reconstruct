@@ -7,13 +7,13 @@ Three layers, and it helps to keep them separate when reading the code.
 ```
   Blu-ray player  (MT85xx SoC, Linux 2.6.35, armv6l)
   ├── bdpdrv.ko            8.1 MB monolithic driver: display, video, CPSA
-  ├── sacd_read.ko         small closed module -> /dev/sacd_read (misc 10:201)
+  ├── sacd_read.ko         small module -> /dev/sacd_read (misc 10:201)
   │                        reads RAW 2064-byte sectors, decrypts them (CPSA)
   └── sacd_extract_160     the daemon we reconstruct
 ```
 
-`sacd_read.ko` is not open source. Its contract was recovered from the shipped
-binary: `SACD_IOC_READ`, `SACD_IOC_DECRYPT`, `SACD_IOC_INIT`, `SACD_IOC_AUTH`,
+`sacd_read.ko` shipped without source. [`module/`](../module/README.md) holds
+a reconstruction that compiles to the same code and data. Its contract: `SACD_IOC_READ`, `SACD_IOC_DECRYPT`, `SACD_IOC_INIT`, `SACD_IOC_AUTH`,
 `SACD_IOC_DISC` on `/dev/sacd_read`, with a `compid` module parameter selecting
 one of four CPSA compute ids.
 
