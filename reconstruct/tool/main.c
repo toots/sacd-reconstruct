@@ -196,6 +196,15 @@ static void *client_thread(void *userdata)
                         block_size = min(encrypted_end_2 + 1 - request.sector_offset, MAX_PROCESSING_BLOCK_SIZE);
                         encrypted = 1;
                     }
+#ifndef SACD_PARITY
+                    /* Without this, a read past the last area reuses the
+                       block size of the previous request. */
+                    else
+                    {
+                        block_size = MAX_PROCESSING_BLOCK_SIZE;
+                        encrypted = 0;
+                    }
+#endif
                     block_size = min(end_lsn - request.sector_offset, block_size);
 
                     response.result = sacd_read_block_raw64(sacd_reader, request.sector_offset, block_size, response.data.bytes);
@@ -354,9 +363,15 @@ static void *client_thread(void *userdata)
             break;
         case ServerRequest_Type_DISC_SIZE:
             response.type = ServerResponse_Type_DISC_SIZE;
+#ifndef SACD_PARITY
+            if (handle)
+            {
+                response.result = scarletbook_total_sectors(handle);
+#else
             if (sacd_reader)
             {
                 response.result = sacd_get_total_sectors(sacd_reader);
+#endif
 #ifdef ENABLE_HUD
                 {
                     hud_state_t hs;
@@ -424,6 +439,20 @@ static void *client_thread(void *userdata)
     pthread_exit(0);
 }
 
+#ifndef SACD_PARITY
+/* A client that vanishes without closing would otherwise keep every later
+   connection refused until the daemon restarts. */
+static void detect_dead_peer(int fd)
+{
+    int on = 1, idle = 60, interval = 10, probes = 3;
+
+    setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof(on));
+    setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof(idle));
+    setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &interval, sizeof(interval));
+    setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &probes, sizeof(probes));
+}
+#endif
+
 void *listener_thread(void *unused)
 {
     pthread_t id;
@@ -446,10 +475,34 @@ void *listener_thread(void *unused)
 
     while (!user_requested_exit())
     {
+#ifdef SACD_PARITY
         if((conn_s = accept(list_s, NULL, NULL)) > 0)
         {
             pthread_create(&id, 0, client_thread, &conn_s);
         }
+#else
+        int new_s = accept(list_s, NULL, NULL);
+
+        if (new_s <= 0)
+            continue;
+
+        /* client_thread reads its socket through &conn_s, so conn_s must
+           not change while a client is being served. */
+        if (is_client_connected())
+        {
+            close(new_s);
+            continue;
+        }
+
+        conn_s = new_s;
+        detect_dead_peer(conn_s);
+        client_connected = 1;
+        if (pthread_create(&id, 0, client_thread, &conn_s) != 0)
+        {
+            close(conn_s);
+            client_connected = 0;
+        }
+#endif
     }
 
     close(list_s);
@@ -714,7 +767,11 @@ void main_loop(void)
 
                 if (opts.output_iso)
                 {
+#ifndef SACD_PARITY
+                    uint32_t total_sectors = scarletbook_total_sectors(handle);
+#else
                     uint32_t total_sectors = sacd_get_total_sectors(sacd_reader);
+#endif
                     {
                         get_unique_filename(&albumdir, "iso");
                         file_path = make_filename(0, 0, albumdir, "iso");

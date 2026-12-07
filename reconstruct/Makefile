@@ -39,9 +39,15 @@ HUD_FLAG :=
 HUD_OBJS :=
 endif
 
+# PARITY=1 leaves out the corrections listed in ../build/README.md and gives
+# the build that is compared with the original.
+ifeq ($(PARITY),1)
+PARITY_FLAG := -DSACD_PARITY
+endif
+
 CFLAGS  := -O0 -marm -march=armv6z -Wall -fno-unwind-tables -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE \
            -Itool -Ilibsacd -Ilibcommon -Ilibcommon/sys -Ilibid3 -Ilibdstdec \
-           -DLIBSACD_INTERNAL $(HUD_FLAG)
+           -DLIBSACD_INTERNAL $(HUD_FLAG) $(PARITY_FLAG)
 LDFLAGS := -lpthread $(HUD_LDFLAGS)
 
 BUILD   := build

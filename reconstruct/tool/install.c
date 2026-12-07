@@ -30,10 +30,15 @@ int install_modules(void)
     int result = 0;
     size_t mod_size = (char *) &_binary_sacd_read_ko_end - (char *) &_binary_sacd_read_ko_start;
 
+#ifndef SACD_PARITY
+    strcpy(mod_file, "/tmp/sacd_read.XXXXXX");
+    fd = mkstemp(mod_file);
+#else
     strcpy(mod_file, "/tmp/");
     tmpnam(mod_file);
 
     fd = open64(mod_file, O_WRONLY | O_CREAT | O_TRUNC);
+#endif
 
     if (fd >= 0)
     {
@@ -63,6 +68,10 @@ int install_modules(void)
         {
             result = -errno;
             LOG(lm_main, LOG_ERROR, ("%s: write filed %x", __func__, result));
+#ifndef SACD_PARITY
+            close(fd);
+            unlink(mod_file);
+#endif
         }
     }
     else

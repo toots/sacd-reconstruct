@@ -14,8 +14,8 @@ echo "== module"
 $engine run --rm --security-opt label=disable -v "$repo:/src" sacd-build \
     sh /src/module/verify.sh /src/out/verify/original.ko /tmp/module-verify
 
-echo "== daemon, with the original module embedded"
-KO=/src/out/verify/original.ko "$here/build.sh" > "$repo/out/verify/build.log" 2>&1 ||
+echo "== daemon, with the original module embedded and without the corrections"
+KO=/src/out/verify/original.ko PARITY=1 "$here/build.sh" > "$repo/out/verify/build.log" 2>&1 ||
     { tail -n 40 "$repo/out/verify/build.log"; exit 1; }
 cp "$repo/out/koto/AutoScript/sacd_extract" "$repo/out/verify/sacd_extract_160"
 "$here/build.sh" > /dev/null

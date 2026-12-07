@@ -3,7 +3,7 @@
 # Builds the module and the daemon for each target, then assembles one USB
 # stick folder per directory of build/players in /src/out/<codename>.
 # KO=<file> embeds that module in the armv6 daemon instead of the one built
-# here.
+# here; PARITY=1 builds the daemon without the corrections, for comparison.
 set -eu
 work=/tmp/work
 out=/src/out
@@ -27,7 +27,7 @@ build_target() {
     cd /root/sacd-ripper/libs
     make clean > /dev/null
     cp "$module" sacd_read.ko
-    make CROSS=arm-none-linux-gnueabi- SYSROOT=/opt/sacd/sysroot > $out/daemon-$target.log 2>&1 ||
+    make CROSS=arm-none-linux-gnueabi- SYSROOT=/opt/sacd/sysroot PARITY="${PARITY:-}" > $out/daemon-$target.log 2>&1 ||
         { tail -n 40 $out/daemon-$target.log; exit 1; }
     file sacd_extract_160 | grep -q 'ELF 32-bit LSB executable, ARM' || { file sacd_extract_160; exit 1; }
     cp sacd_extract_160 $work/daemon-$target

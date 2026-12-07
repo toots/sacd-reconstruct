@@ -59,6 +59,13 @@ void scarletbook_process_frames(scarletbook_handle_t *, uint8_t *, int, int, fra
  */
 void scarletbook_close(scarletbook_handle_t *);
 
+#ifndef SACD_PARITY
+/**
+ * Number of sectors of the disc, from its master TOC.
+ */
+uint32_t scarletbook_total_sectors(scarletbook_handle_t *);
+#endif
+
 #ifdef __cplusplus
 };
 #endif

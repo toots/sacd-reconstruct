@@ -686,3 +686,21 @@ void scarletbook_process_frames(scarletbook_handle_t *handle, uint8_t *read_buff
     }
 
 }
+
+#ifndef SACD_PARITY
+#define SACD_ECC_BLOCK_SECTORS 16
+
+/* The capacity the drive reports for an SACD is not reliable, so the size
+   is the end of the last area's second TOC, rounded up to a whole ECC
+   block as discs are recorded. */
+uint32_t scarletbook_total_sectors(scarletbook_handle_t *handle)
+{
+    master_toc_t *toc = handle->master_toc;
+    uint32_t area_1_end = toc->area_1_toc_2_start + toc->area_1_toc_size;
+    uint32_t area_2_end = toc->area_2_toc_2_start + toc->area_2_toc_size;
+    uint32_t end = area_1_end > area_2_end ? area_1_end : area_2_end;
+
+    return (end + SACD_ECC_BLOCK_SECTORS - 1) / SACD_ECC_BLOCK_SECTORS
+           * SACD_ECC_BLOCK_SECTORS;
+}
+#endif
