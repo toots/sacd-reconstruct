@@ -18,6 +18,7 @@
 #include <unistd.h>
 
 #include "player.h"
+#include "takeover.h"
 
 #define CONTROL_PORT 2003
 #define DRVCLI_IOC_COMMAND 0xc0045102
@@ -41,7 +42,7 @@ enum phase { BEFORE, AFTER };
 
 static char steps[2][MAX_STEPS][STEP_SIZE];
 static int step_count[2];
-static int commands_allowed;
+static int commands_allowed, takeover_wanted;
 static int files_allowed = 1;
 static char stick_dir[256], module_file[512], section_name[64];
 static char report[4096];
@@ -54,7 +55,7 @@ static const char *const stage_names[STAGES] = {
 static double stage_seconds[STAGES], last_mark;
 static long long sectors_read, reads;
 
-static void player_note(const char *format, ...)
+void player_note(const char *format, ...)
 {
     size_t used;
     va_list args;
@@ -67,7 +68,7 @@ static void player_note(const char *format, ...)
     pthread_mutex_unlock(&report_lock);
 }
 
-static int player_command(const char *command)
+int player_command(const char *command)
 {
     char buf[256];
     int fd, ret;
@@ -269,11 +270,14 @@ static void parse_config(char *text, const char *kernel, const char *machine,
                 snprintf(section_name, sizeof(section_name), "%s", line);
                 step_count[BEFORE] = step_count[AFTER] = 0;
                 *module_file = 0;
+                takeover_wanted = 0;
             }
         } else if (strcmp(line, "commands on") == 0)
             commands_allowed = 1;
         else if (strcmp(line, "files off") == 0)
             files_allowed = 0;
+        else if (collecting && strcmp(line, "takeover on") == 0)
+            takeover_wanted = 1;
         else if (collecting && strncmp(line, "module ", 7) == 0)
             snprintf(module_file, sizeof(module_file), "%s/%s", stick_dir,
                      trim(line + 7));
@@ -296,6 +300,37 @@ void player_note_module(const char *source, int status)
 {
     player_note("module %s: %s %d\n", source, status < 0 ? "error" : "exit",
                 status);
+}
+
+const char *player_stick_dir(void)
+{
+    return stick_dir;
+}
+
+static pthread_mutex_t drive_lock = PTHREAD_MUTEX_INITIALIZER;
+static int drive_claimed;
+
+int player_claim_drive(void)
+{
+    int claimed;
+
+    pthread_mutex_lock(&drive_lock);
+    claimed = !drive_claimed;
+    drive_claimed = 1;
+    pthread_mutex_unlock(&drive_lock);
+    return claimed;
+}
+
+void player_release_drive(void)
+{
+    pthread_mutex_lock(&drive_lock);
+    drive_claimed = 0;
+    pthread_mutex_unlock(&drive_lock);
+}
+
+long long player_sectors(void)
+{
+    return sectors_read;
 }
 
 static double now(void)
@@ -380,6 +415,8 @@ void player_prepare(void)
         parse_config(config, u.release, u.machine, model);
         free(config);
     }
+    if (takeover_wanted)
+        takeover_prepare();
     player_note("commands %s\nfiles %s\nbefore the server:\n",
                 commands_allowed ? "on" : "off", files_allowed ? "on" : "off");
     run_steps(BEFORE);
@@ -579,4 +616,6 @@ void player_start(void)
     pthread_create(&thread, NULL, control_thread, NULL);
     player_note("after the server:\n");
     run_steps(AFTER);
+    if (takeover_wanted)
+        takeover_start();
 }

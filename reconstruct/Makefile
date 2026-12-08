@@ -44,7 +44,7 @@ endif
 ifeq ($(PARITY),1)
 PARITY_FLAG := -DSACD_PARITY
 else
-PLAYER_OBJS := tool/player.c
+PLAYER_OBJS := tool/player.c tool/takeover.c tool/http.c
 VERSION ?= unknown
 VERSION_FLAG := -DDAEMON_VERSION=\"$(VERSION)\"
 endif

@@ -8,6 +8,24 @@
 
 static int cases;
 
+void takeover_prepare(void)
+{
+}
+
+void takeover_start(void)
+{
+}
+
+/* "takeover on" applies to its section only. */
+static void check_takeover(const char *machine, int expected)
+{
+    char text[] = "[2.6.35]\ntakeover on\n[2.6.35 armv6l]\nafter k\n";
+
+    parse_config(text, "2.6.35", machine, "MSB01");
+    assert(takeover_wanted == expected);
+    cases++;
+}
+
 /* Expects the section with that header to be chosen, by its first "after"
  * step and its module, "" for none. */
 static void check(const char *kernel, const char *machine, const char *model,
@@ -96,6 +114,8 @@ int main(void)
     check_exec("echo hi", "hi\nexit 0\n");
     check_exec("false", "exit 1\n");
     check_write();
+    check_takeover("armv7l", 1);
+    check_takeover("armv6l", 0);
     printf("player_test: %d cases passed\n", cases);
-    return cases == 10 ? 0 : 1;
+    return cases == 12 ? 0 : 1;
 }

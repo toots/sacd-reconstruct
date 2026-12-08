@@ -8,7 +8,7 @@
  * opens the control port, where a client sends one request per connection:
  * "info", "read <path>" unless players.conf says "files off", or
  * "run <step>", "exec <program> [arguments]" and "write <path>" when it says
- * "commands on".
+ * "commands on". A section saying "takeover on" also starts the takeover.
  */
 
 #ifndef PLAYER_H_INCLUDED
@@ -32,6 +32,22 @@ void player_count(int sectors);
 const char *player_module(void);
 int player_insmod(const char *file, const char *parameter);
 void player_note_module(const char *source, int status);
+/* Appends to the report "info" returns. */
+void player_note(const char *format, ...);
+/* Sends a command to the firmware's command line, as "run" does. */
+int player_command(const char *command);
+/* The AutoScript folder of the stick the daemon started from. */
+const char *player_stick_dir(void);
+/* One rip at a time: the rip server claims the drive for each client and the
+ * takeover for its own disc reads; a claim fails while the other holds it. */
+int player_claim_drive(void);
+void player_release_drive(void);
+/* Sectors read since the current or last client connected. */
+long long player_sectors(void);
+/* main.c: whether a client is connected to the rip server, and ending its
+ * session. */
+int is_client_connected(void);
+void stop_client(void);
 void player_detach(void);
 void player_prepare(void);
 void player_start(void);

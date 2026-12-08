@@ -83,6 +83,8 @@
 #else
 #define player_mark(stage)
 #define player_count(sectors)
+#define player_claim_drive() 1
+#define player_release_drive()
 #endif
 
 static struct opts_s
@@ -116,6 +118,29 @@ int is_client_connected(void)
 {
     return client_connected;
 }
+
+#ifndef SACD_PARITY
+/* The lock keeps stop_client from shutting down a descriptor number that
+   the client thread has closed and another thread has reused. */
+static pthread_mutex_t client_lock = PTHREAD_MUTEX_INITIALIZER;
+static int client_socket = -1;
+
+static void set_client_socket(int fd)
+{
+    pthread_mutex_lock(&client_lock);
+    client_socket = fd;
+    pthread_mutex_unlock(&client_lock);
+}
+
+/* Ends the connected client's session; its thread then cleans up. */
+void stop_client(void)
+{
+    pthread_mutex_lock(&client_lock);
+    if (client_socket >= 0)
+        shutdown(client_socket, SHUT_RDWR);
+    pthread_mutex_unlock(&client_lock);
+}
+#endif
 
 int user_requested_exit(void)
 {
@@ -438,8 +463,12 @@ static void *client_thread(void *userdata)
     free(response.data.bytes);
     free(output_buf);
 
+#ifndef SACD_PARITY
+    set_client_socket(-1);
+#endif
     close(*client);
     client_connected = 0;
+    player_release_drive();
 #ifdef ENABLE_HUD
     {
         hud_state_t hs;
@@ -509,19 +538,22 @@ void *listener_thread(void *unused)
 
         /* client_thread reads its socket through &conn_s, so conn_s must
            not change while a client is being served. */
-        if (is_client_connected())
+        if (is_client_connected() || !player_claim_drive())
         {
             close(new_s);
             continue;
         }
 
         conn_s = new_s;
+        set_client_socket(new_s);
         detect_dead_peer(conn_s);
         client_connected = 1;
         if (pthread_create(&id, 0, client_thread, &conn_s) != 0)
         {
+            set_client_socket(-1);
             close(conn_s);
             client_connected = 0;
+            player_release_drive();
         }
 #endif
     }
