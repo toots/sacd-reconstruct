@@ -33,6 +33,7 @@
 #include <signal.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <wchar.h>
 #include <locale.h>
 #include <time.h>
@@ -77,6 +78,14 @@
 #include <utils.h>
 
 #include "install.h"
+#ifndef SACD_PARITY
+#include "player.h"
+#else
+#define player_mark(stage)
+#define player_count(sectors)
+#define player_claim_drive() 1
+#define player_release_drive()
+#endif
 
 static struct opts_s
 {
@@ -109,6 +118,29 @@ int is_client_connected(void)
 {
     return client_connected;
 }
+
+#ifndef SACD_PARITY
+/* The lock keeps stop_client from shutting down a descriptor number that
+   the client thread has closed and another thread has reused. */
+static pthread_mutex_t client_lock = PTHREAD_MUTEX_INITIALIZER;
+static int client_socket = -1;
+
+static void set_client_socket(int fd)
+{
+    pthread_mutex_lock(&client_lock);
+    client_socket = fd;
+    pthread_mutex_unlock(&client_lock);
+}
+
+/* Ends the connected client's session; its thread then cleans up. */
+void stop_client(void)
+{
+    pthread_mutex_lock(&client_lock);
+    if (client_socket >= 0)
+        shutdown(client_socket, SHUT_RDWR);
+    pthread_mutex_unlock(&client_lock);
+}
+#endif
 
 int user_requested_exit(void)
 {
@@ -153,6 +185,7 @@ static void *client_thread(void *userdata)
 #endif
 
     response.data.bytes = (uint8_t *) malloc(MAX_PROCESSING_BLOCK_SIZE * SACD_RAW_SECTOR_SIZE);
+    player_mark(STAGE_NONE);
 
     for (;;)
     {
@@ -160,6 +193,7 @@ static void *client_thread(void *userdata)
         {
             break;
         }
+        player_mark(STAGE_WAIT);
 
         response.has_data = false;
         response.data.size = 0;
@@ -196,13 +230,25 @@ static void *client_thread(void *userdata)
                         block_size = min(encrypted_end_2 + 1 - request.sector_offset, MAX_PROCESSING_BLOCK_SIZE);
                         encrypted = 1;
                     }
+#ifndef SACD_PARITY
+                    /* Without this, a read past the last area reuses the
+                       block size of the previous request. */
+                    else
+                    {
+                        block_size = MAX_PROCESSING_BLOCK_SIZE;
+                        encrypted = 0;
+                    }
+#endif
                     block_size = min(end_lsn - request.sector_offset, block_size);
 
                     response.result = sacd_read_block_raw64(sacd_reader, request.sector_offset, block_size, response.data.bytes);
                     response.has_data = response.result > 0;
                     response.data.size = response.result * SACD_LSN_SIZE;
+                    player_mark(STAGE_READ);
+                    player_count(response.result);
 
                     sacd_decrypt(sacd_reader, response.data.bytes, block_size);
+                    player_mark(STAGE_DECRYPT);
 
 #ifdef ENABLE_HUD
                     if (response.result > 0)
@@ -354,9 +400,15 @@ static void *client_thread(void *userdata)
             break;
         case ServerRequest_Type_DISC_SIZE:
             response.type = ServerResponse_Type_DISC_SIZE;
+#ifndef SACD_PARITY
+            if (handle)
+            {
+                response.result = scarletbook_total_sectors(handle);
+#else
             if (sacd_reader)
             {
                 response.result = sacd_get_total_sectors(sacd_reader);
+#endif
 #ifdef ENABLE_HUD
                 {
                     hud_state_t hs;
@@ -371,6 +423,8 @@ static void *client_thread(void *userdata)
             break;
         }
 
+        player_mark(STAGE_OTHER);
+
         // reset output stream
         output = pb_ostream_from_buffer(output_buf, MAX_PROCESSING_BLOCK_SIZE * SACD_LSN_SIZE + 1024);
 
@@ -381,6 +435,7 @@ static void *client_thread(void *userdata)
 
         /* We signal the end of a request with a 0 tag. */
         pb_write(&output, &zero, 1);
+        player_mark(STAGE_ENCODE);
 
         // write the output buffer to the opened socket
         {
@@ -391,6 +446,7 @@ static void *client_thread(void *userdata)
             if (!ret)
                 break;
         }
+        player_mark(STAGE_SEND);
 
         if (request.type == ServerRequest_Type_DISC_CLOSE)
         {
@@ -407,8 +463,12 @@ static void *client_thread(void *userdata)
     free(response.data.bytes);
     free(output_buf);
 
+#ifndef SACD_PARITY
+    set_client_socket(-1);
+#endif
     close(*client);
     client_connected = 0;
+    player_release_drive();
 #ifdef ENABLE_HUD
     {
         hud_state_t hs;
@@ -423,6 +483,25 @@ static void *client_thread(void *userdata)
 
     pthread_exit(0);
 }
+
+#ifndef SACD_PARITY
+/* A client that vanishes without closing would otherwise keep every later
+   connection refused until the daemon restarts. */
+static void detect_dead_peer(int fd)
+{
+    int on = 1, idle = 60, interval = 10, probes = 3;
+    struct timeval send_timeout = { 60, 0 };
+
+    /* Keepalive does not probe while sent data waits for an
+       acknowledgement, so a stalled send needs its own timeout. */
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &send_timeout,
+               sizeof(send_timeout));
+    setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof(on));
+    setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof(idle));
+    setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &interval, sizeof(interval));
+    setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &probes, sizeof(probes));
+}
+#endif
 
 void *listener_thread(void *unused)
 {
@@ -446,10 +525,37 @@ void *listener_thread(void *unused)
 
     while (!user_requested_exit())
     {
+#ifdef SACD_PARITY
         if((conn_s = accept(list_s, NULL, NULL)) > 0)
         {
             pthread_create(&id, 0, client_thread, &conn_s);
         }
+#else
+        int new_s = accept(list_s, NULL, NULL);
+
+        if (new_s <= 0)
+            continue;
+
+        /* client_thread reads its socket through &conn_s, so conn_s must
+           not change while a client is being served. */
+        if (is_client_connected() || !player_claim_drive())
+        {
+            close(new_s);
+            continue;
+        }
+
+        conn_s = new_s;
+        set_client_socket(new_s);
+        detect_dead_peer(conn_s);
+        client_connected = 1;
+        if (pthread_create(&id, 0, client_thread, &conn_s) != 0)
+        {
+            set_client_socket(-1);
+            close(conn_s);
+            client_connected = 0;
+            player_release_drive();
+        }
+#endif
     }
 
     close(list_s);
@@ -714,7 +820,11 @@ void main_loop(void)
 
                 if (opts.output_iso)
                 {
+#ifndef SACD_PARITY
+                    uint32_t total_sectors = scarletbook_total_sectors(handle);
+#else
                     uint32_t total_sectors = sacd_get_total_sectors(sacd_reader);
+#endif
                     {
                         get_unique_filename(&albumdir, "iso");
                         file_path = make_filename(0, 0, albumdir, "iso");
@@ -854,6 +964,13 @@ int main(int argc, char* argv[])
     init();
     if (parse_options(argc, argv))
     {
+#ifndef SACD_PARITY
+        if (opts.server_mode)
+        {
+            player_detach();
+            player_prepare();
+        }
+#endif
         if (install_modules() >= 0)
         {
             setlocale(LC_ALL, "");
@@ -876,6 +993,9 @@ int main(int argc, char* argv[])
                 }
                 else
                 {
+#ifndef SACD_PARITY
+                    player_start();
+#endif
                     server_loop();
                 }
             }

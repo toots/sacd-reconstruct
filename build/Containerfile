@@ -1,0 +1,10 @@
+FROM docker.io/debian/eol:jessie
+RUN apt-get -o Acquire::Check-Valid-Until=false update; \
+    apt-get install -y --force-yes --no-install-recommends \
+        gcc g++ make libc6-dev libgmp-dev libmpfr-dev libmpc-dev xz-utils bison flex gawk bzip2 \
+        patch file binutils texinfo autotools-dev && \
+    apt-get clean
+COPY dl /opt/sacd/dl
+COPY toolchain.sh /opt/sacd/
+ENV PATH=/opt/sacd/hosttools/bin:/opt/sacd/toolchain/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+RUN sh /opt/sacd/toolchain.sh && rm -rf /opt/sacd/dl

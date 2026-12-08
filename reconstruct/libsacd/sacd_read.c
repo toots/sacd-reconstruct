@@ -25,6 +25,7 @@
 #define SACD_IOC_UNINIT   0x40105305
 #define SACD_IOC_DISC     0x40105306
 #define SACD_IOC_SACD     0x40105307
+#define SACD_IOC_MONITOR  0x40105308
 
 struct sacd_read_ioc
 {
@@ -161,3 +162,25 @@ int sacd_sacd(void)
     }
     return result;
 }
+
+#ifndef SACD_PARITY
+/* Not in the original module: turns off, or back on, the bdpdrv thread that
+ * resets the player when bdpprog stops answering. */
+int monitor_sacd(int off)
+{
+    int fd;
+    int result = -1;
+    struct sacd_read_ioc ioc;
+
+    memset(&ioc, 0, sizeof(ioc));
+    ioc.b = off;
+
+    fd = open64(SACD_READ_DEVICE, 0);
+    if (fd >= 0)
+    {
+        result = ioctl(fd, SACD_IOC_MONITOR, &ioc);
+        close(fd);
+    }
+    return result;
+}
+#endif

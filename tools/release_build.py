@@ -109,7 +109,7 @@ def main():
 
     target_headers = ["-isystem", usr / "include"]
     app_flags = ["-O0", "-fno-pic", "-D_GNU_SOURCE", "-D_FILE_OFFSET_BITS=64",
-                 "-DLIBSACD_INTERNAL", *target_headers,
+                 "-DLIBSACD_INTERNAL", "-DSACD_PARITY", *target_headers,
                  *[f"-I{recon / d}" for d in
                    ("tool", "libsacd", "libcommon", "libcommon/sys", "libid3", "libdstdec")]]
 

@@ -15,5 +15,8 @@ void uninit_sacd(void);
 int decrypt_sacd(int, void *);
 int disc_sacd(void);
 int sacd_sacd(void);
+#ifndef SACD_PARITY
+int monitor_sacd(int off);
+#endif
 
 #endif /* SACD_READ_H_INCLUDED */

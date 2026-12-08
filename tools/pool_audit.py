@@ -38,6 +38,8 @@ import sys
 
 OBJDUMP = os.environ.get(
     "OBJDUMP", "/opt/homebrew/opt/llvm@22/bin/llvm-objdump")
+READELF = os.environ.get(
+    "READELF", "/opt/homebrew/opt/llvm@22/bin/llvm-readelf")
 
 
 class ELF:
@@ -51,7 +53,7 @@ class ELF:
 
     def _read_sections(self):
         out = subprocess.run(
-            ["/opt/homebrew/opt/llvm@22/bin/llvm-readelf", "-S", self.path],
+            [READELF, "-S", self.path],
             capture_output=True, text=True).stdout
         for line in out.splitlines():
             m = re.match(
@@ -66,7 +68,7 @@ class ELF:
 
     def _read_symbols(self):
         out = subprocess.run(
-            ["/opt/homebrew/opt/llvm@22/bin/llvm-readelf", "-s", self.path],
+            [READELF, "-s", self.path],
             capture_output=True, text=True).stdout
         self.symbols = {}
         self.symbol_sizes = {}  # (addr, size) -> name
@@ -270,7 +272,7 @@ class ELF:
         """yield (fname, [(addr, text), ...]) for all defined FUNC symbols"""
         # symbol table FUNC entries
         out = subprocess.run(
-            ["/opt/homebrew/opt/llvm@22/bin/llvm-readelf", "-s", self.path],
+            [READELF, "-s", self.path],
             capture_output=True, text=True).stdout
         funcs = []
         for line in out.splitlines():

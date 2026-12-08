@@ -1,0 +1,43 @@
+name: build
+
+on:
+  push:
+    branches: [public]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: build/dl
+          key: sources-${{ hashFiles('build/sources.txt') }}
+      - id: image
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sacd-build.tar
+          key: image-${{ hashFiles('build/Containerfile', 'build/toolchain.sh', 'build/sources.txt') }}
+      - if: steps.image.outputs.cache-hit == 'true'
+        run: docker load -i "$RUNNER_TEMP/sacd-build.tar"
+      - run: ENGINE=docker REUSE_IMAGE=1 build/build.sh
+      - if: steps.image.outputs.cache-hit != 'true'
+        run: docker save sacd-build -o "$RUNNER_TEMP/sacd-build.tar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoScript
+          path: out/AutoScript
+      - if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd out && zip -r "$RUNNER_TEMP/AutoScript.zip" AutoScript)
+          git tag -f latest
+          git push -f origin latest
+          notes="Built from $GITHUB_SHA by the build workflow."
+          gh release edit latest --notes "$notes" ||
+            gh release create latest --title latest --notes "$notes"
+          gh release upload latest "$RUNNER_TEMP/AutoScript.zip" --clobber

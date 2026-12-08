@@ -29,6 +29,9 @@
 #endif
 #include <errno.h>
 #include <assert.h>
+#ifndef SACD_PARITY
+#include <sys/stat.h>
+#endif
 #ifdef __lv2ppu__
 #include <sys/file.h>
 #include <sys/thread.h>
@@ -279,6 +282,37 @@ static inline size_t write_block(scarletbook_output_format_t * ft, const uint8_t
     return actual;
 }
 
+#ifndef SACD_PARITY
+/* Halves the request after a failed read, so that an unreadable sector
+   costs only itself; returns 0 when a single sector cannot be read. */
+static uint32_t read_blocks_resilient(sacd_reader_t *sacd, uint32_t lsn, uint32_t block_count, uint8_t *buffer)
+{
+    while (block_count > 0)
+    {
+        int blocks_read = sacd_read_block_raw64(sacd, lsn, block_count, buffer);
+
+        if (blocks_read > 0)
+            return blocks_read;
+        block_count /= 2;
+    }
+    return 0;
+}
+
+/* Called once a raw image has been written in full: buffered writes can
+   fail late, and a FAT filesystem silently caps a file at 4 GiB. */
+static void report_raw_file_size(scarletbook_output_t *output, scarletbook_output_format_t *ft)
+{
+    struct stat64 file_stat;
+    uint64_t expected = (uint64_t) ft->length_lsn * SACD_LSN_SIZE;
+
+    fflush(ft->fd);
+    if (stat64(ft->filename, &file_stat) == 0 && (uint64_t) file_stat.st_size == expected)
+        output->fwprintf_callback(stdout, L"\nComplete: %u sectors, %llu bytes\n", ft->length_lsn, expected);
+    else
+        output->fwprintf_callback(stdout, L"\nError: %s is not the expected %llu bytes\n", ft->filename, expected);
+}
+#endif
+
 static void frame_decoded_callback(uint8_t* frame_data, size_t frame_size, void *userdata)
 {
     scarletbook_output_format_t *ft = (scarletbook_output_format_t *) userdata;
@@ -424,7 +458,17 @@ static void *processing_thread(void *arg)
                     }
 
                     // read some blocks
+#ifndef SACD_PARITY
+                    block_size = read_blocks_resilient(ft->sb_handle->sacd, ft->current_lsn, block_size, output->read_buffer);
+                    if (block_size == 0)
+                    {
+                        output->fwprintf_callback(stdout, L"\nError: sector %u cannot be read\n", ft->current_lsn);
+                        sysAtomicSet(&output->stop_processing, 1);
+                        continue;
+                    }
+#else
                     block_size = (uint32_t) sacd_read_block_raw64(ft->sb_handle->sacd, ft->current_lsn, block_size, output->read_buffer);
+#endif
 
                     ft->current_lsn += block_size;
                     output->stats_total_sectors_processed += block_size;
@@ -440,7 +484,16 @@ static void *processing_thread(void *arg)
                     // ISO output is written without frame processing                        
                     else if (ft->handler.flags & OUTPUT_FLAG_RAW)
                     {
+#ifndef SACD_PARITY
+                        if (write_block(ft, output->read_buffer, block_size) != (size_t) block_size * SACD_LSN_SIZE)
+                        {
+                            output->fwprintf_callback(stdout, L"\nError: cannot write to %s\n", ft->filename);
+                            sysAtomicSet(&output->stop_processing, 1);
+                            continue;
+                        }
+#else
                         write_block(ft, output->read_buffer, block_size);
+#endif
                     }
 
                     // update statistics
@@ -452,6 +505,10 @@ static void *processing_thread(void *arg)
                 }
                 else
                 {
+#ifndef SACD_PARITY
+                    if (ft->handler.flags & OUTPUT_FLAG_RAW)
+                        report_raw_file_size(output, ft);
+#endif
                     break;
                 }
             }

@@ -1,0 +1,10 @@
+2dbd2c554b70d915c5b32fcfd401d03afcbf202529059c7a80af3993885ad1c2  binutils-2.19.1a.tar.bz2  https://ftp.gnu.org/gnu/binutils/binutils-2.19.1a.tar.bz2
+4fbd2a5e0212e9bb30a2ea8d3901d8a12c0e3edc9b29f3a4859298145152fc49  gcc-core-4.4.1.tar.bz2  https://ftp.gnu.org/gnu/gcc/gcc-4.4.1/gcc-core-4.4.1.tar.bz2
+b57b37a83840b134572b042f170d7a9429863ba0308b56b403b35de6f0e0526a  gcc-core-4.5.1.tar.bz2  https://ftp.gnu.org/gnu/gcc/gcc-4.5.1/gcc-core-4.5.1.tar.bz2
+4eb9ff20037a68650fde83251554c7b9173a7ba860d92fa345b19dd1400c6d8f  gcc-linaro-4.8-2013.10.tar.xz  https://launchpad.net/gcc-linaro/4.8/4.8-2013.10/+download/gcc-linaro-4.8-2013.10.tar.xz
+098baa84c74af5b21d27ec6e8ba6f1a393de88327cefbcd9e90c9b4edda9a36c  glibc-2.9.tar.bz2  https://ftp.gnu.org/gnu/glibc/glibc-2.9.tar.bz2
+824c97b83f1ec2894ee0e824db6d542c40b978d2f6c4364c7411777e44b15a64  glibc-ports-2.9.tar.bz2  https://ftp.gnu.org/gnu/glibc/glibc-ports-2.9.tar.bz2
+f3e69023771e23908f5d5592954d8271d3d6af09693cecfd29cee6fde8550dc8  make-3.81.tar.bz2  https://ftp.gnu.org/gnu/make/make-3.81.tar.bz2
+caddf0993827b7491f9d9a581626e5e49f74e5308a2a5838c705cd7cad87bf28  libc6_2.9-4ubuntu6_armel.deb  https://old-releases.ubuntu.com/ubuntu/pool/main/g/glibc/libc6_2.9-4ubuntu6_armel.deb
+3c0ddc663319e78b1fd310031c361851629dd5b91ec3fde08d8dc15a94a855ca  libc6-dev_2.9-4ubuntu6_armel.deb  https://old-releases.ubuntu.com/ubuntu/pool/main/g/glibc/libc6-dev_2.9-4ubuntu6_armel.deb
+6632bd7a7ef96a45de762388542f6e46e445f23e8f167a9b557bfc743dc3c654  linux-libc-dev_2.6.28-11.42_armel.deb  https://old-releases.ubuntu.com/ubuntu/pool/main/l/linux/linux-libc-dev_2.6.28-11.42_armel.deb

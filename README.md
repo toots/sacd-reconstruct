@@ -116,6 +116,8 @@ Full reproduction ladder (rig → guest → hardware): [docs/REPRODUCE.md](docs/
 | [docs/LIFECYCLE.md](docs/LIFECYCLE.md) | the build/test ladder from idea to hardware |
 | [docs/EVIDENCE.md](docs/EVIDENCE.md) | how to read the evidence bundles |
 | [docs/HUD.md](docs/HUD.md) | the HUD (`sacd_hud`) — one HUD, its architecture, and its roadmap into the daemon |
+| [build/README.md](build/README.md) | one command that builds the daemon and its modules from public sources, and one that checks the result against the original |
+| [module/README.md](module/README.md) | `sacd_read.ko` from source: what it does, how to build it for each player kernel, how to check it against the originals |
 | [DELTA.md](DELTA.md) | the exact change-set vs public v0.3.7, verified from disassembly |
 
 ## Not in this repository

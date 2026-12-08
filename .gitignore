@@ -13,3 +13,6 @@ reconstruct/sacd_extract_160_fsf
 *.iso
 *.ppm
 out/
+build/dl/
+reconstruct/sacd_read.ko
+reconstruct/build/
