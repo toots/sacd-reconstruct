@@ -78,6 +78,12 @@
 #include <utils.h>
 
 #include "install.h"
+#ifndef SACD_PARITY
+#include "player.h"
+#else
+#define player_mark(stage)
+#define player_count(sectors)
+#endif
 
 static struct opts_s
 {
@@ -154,6 +160,7 @@ static void *client_thread(void *userdata)
 #endif
 
     response.data.bytes = (uint8_t *) malloc(MAX_PROCESSING_BLOCK_SIZE * SACD_RAW_SECTOR_SIZE);
+    player_mark(STAGE_NONE);
 
     for (;;)
     {
@@ -161,6 +168,7 @@ static void *client_thread(void *userdata)
         {
             break;
         }
+        player_mark(STAGE_WAIT);
 
         response.has_data = false;
         response.data.size = 0;
@@ -211,8 +219,11 @@ static void *client_thread(void *userdata)
                     response.result = sacd_read_block_raw64(sacd_reader, request.sector_offset, block_size, response.data.bytes);
                     response.has_data = response.result > 0;
                     response.data.size = response.result * SACD_LSN_SIZE;
+                    player_mark(STAGE_READ);
+                    player_count(response.result);
 
                     sacd_decrypt(sacd_reader, response.data.bytes, block_size);
+                    player_mark(STAGE_DECRYPT);
 
 #ifdef ENABLE_HUD
                     if (response.result > 0)
@@ -387,6 +398,8 @@ static void *client_thread(void *userdata)
             break;
         }
 
+        player_mark(STAGE_OTHER);
+
         // reset output stream
         output = pb_ostream_from_buffer(output_buf, MAX_PROCESSING_BLOCK_SIZE * SACD_LSN_SIZE + 1024);
 
@@ -397,6 +410,7 @@ static void *client_thread(void *userdata)
 
         /* We signal the end of a request with a 0 tag. */
         pb_write(&output, &zero, 1);
+        player_mark(STAGE_ENCODE);
 
         // write the output buffer to the opened socket
         {
@@ -407,6 +421,7 @@ static void *client_thread(void *userdata)
             if (!ret)
                 break;
         }
+        player_mark(STAGE_SEND);
 
         if (request.type == ServerRequest_Type_DISC_CLOSE)
         {
@@ -917,6 +932,13 @@ int main(int argc, char* argv[])
     init();
     if (parse_options(argc, argv))
     {
+#ifndef SACD_PARITY
+        if (opts.server_mode)
+        {
+            player_detach();
+            player_prepare();
+        }
+#endif
         if (install_modules() >= 0)
         {
             setlocale(LC_ALL, "");
@@ -939,6 +961,9 @@ int main(int argc, char* argv[])
                 }
                 else
                 {
+#ifndef SACD_PARITY
+                    player_start();
+#endif
                     server_loop();
                 }
             }

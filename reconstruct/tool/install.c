@@ -16,6 +16,9 @@
 #include <logging.h>
 
 #include "install.h"
+#ifndef SACD_PARITY
+#include "player.h"
+#endif
 
 /* embedded kernel module, produced from sacd_read.ko with `ld -b binary` */
 extern char _binary_sacd_read_ko_start;
@@ -24,11 +27,36 @@ extern char _binary_sacd_read_ko_end;
 /* The reference STT_OBJECT for mod_file occupies 26 bytes. */
 static char mod_file[26];
 
+#ifndef SACD_PARITY
+static int install_module_file(const char *file)
+{
+    int fd, status;
+
+    system("mknod -m0666 /dev/sacd_read c 10 201");
+    status = player_insmod(file, "minor=201");
+    player_note_module(file, status);
+    fd = open64("/dev/sacd_read", 0);
+    if (fd < 0)
+    {
+        LOG(lm_main, LOG_ERROR, ("%s: insmod %s failed", __func__, file));
+        remove_modules();
+        return -1;
+    }
+    close(fd);
+    return 0;
+}
+#endif
+
 int install_modules(void)
 {
     int fd;
     int result = 0;
     size_t mod_size = (char *) &_binary_sacd_read_ko_end - (char *) &_binary_sacd_read_ko_start;
+
+#ifndef SACD_PARITY
+    if (player_module())
+        return install_module_file(player_module());
+#endif
 
 #ifndef SACD_PARITY
     strcpy(mod_file, "/tmp/sacd_read.XXXXXX");

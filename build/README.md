@@ -1,15 +1,19 @@
 # Building from source
 
-`build/build.sh` builds the kernel module for each player kernel and the
-daemon from nothing but this repository and public source archives:
+`build/build.sh` builds, from nothing but this repository and public source
+archives, the `AutoScript` folder that makes a player run the daemon:
 
 ```sh
 build/build.sh
-ls out/modules   # sacd_read-armv6.ko  sacd_read-armv7-smp.ko  sacd_read-2.6.27.ko  sacd_read-3.10.26.ko
-ls out           # sacd_extract  modules  ...
+ls out/AutoScript   # AutoScript  AutoScript.TSS  modules  players.conf  sacd_extract
 ```
 
-All four are builds of [`module/`](../module/README.md):
+Copy it to the root of a FAT32 USB stick, insert the stick in the player and
+switch the player on without a disc. The same folder serves every player:
+[Using the stick](#using-the-stick) explains how the daemon finds out which
+player it runs on.
+
+The folder holds one build of [`module/`](../module/README.md) per player kernel:
 
 | Module | Kernel |
 |---|---|
@@ -18,7 +22,8 @@ All four are builds of [`module/`](../module/README.md):
 | `sacd_read-2.6.27.ko` | 2.6.27, ARMv6 |
 | `sacd_read-3.10.26.ko` | 3.10.26 SMP, ARMv7 |
 
-The daemon carries the first one, as the original `sacd_extract_160` does.
+The daemon also carries the first one, as the original `sacd_extract_160`
+does, and loads it when `players.conf` names no module file.
 
 It needs `podman` or `docker` (set `ENGINE` to choose), `curl`, and about
 3 GB of disk. The first run takes a few minutes, most of it compiling the
@@ -35,7 +40,9 @@ toolchain into the image; later runs reuse the image.
    Linaro GCC 4.8-2013.10, which the 2.6.27 and 3.10.26 modules were built
    with: a kernel of that time only loads what a compiler of that time emits.
 3. `in-container.sh` builds each module, which needs nothing but its
-   compiler, then `reconstruct/` with the first module embedded.
+   compiler, then `reconstruct/` with the first module embedded, and
+   assembles the `AutoScript` folder from `build/AutoScript`,
+   `reconstruct/tool/players.conf`, the daemon and the modules.
 
 The toolchain is plain FSF GCC, so the `fsflibgcc` objects that
 `reconstruct/Makefile` links under `CODESOURCERY=1` are not needed.
@@ -43,6 +50,50 @@ The toolchain is plain FSF GCC, so the `fsflibgcc` objects that
 GCC is first linked against the glibc 2.9 packages of Ubuntu 9.04, because
 building `libgcc_s.so` needs a C library before glibc itself can be compiled.
 The daemon is compiled and linked against the glibc built here.
+
+## Using the stick
+
+The player runs `AutoScript` (or `AutoScript.TSS`, depending on the model) at
+start-up when no disc is in. It copies the daemon out of the stick and starts
+it as a server; the daemon then:
+
+1. reads the kernel release, the machine and the player's model code, and
+   picks the matching section of `players.conf`, from the stick if it holds
+   one, else built into the daemon;
+2. loads the module that section names, and runs its `before` steps;
+3. serves rips on TCP port 2002, the protocol of `sacd_extract -i <player>:2002`;
+4. runs the `after` steps, typically opening the tray, and answers requests on
+   TCP port 2003.
+
+A request on port 2003 is one line, and the answer ends with the connection:
+
+```sh
+echo info | nc <player> 2003
+```
+
+| Request | Answer |
+|---|---|
+| `info` | the daemon's version, the model, software version and kernel of the player, the section chosen, the outcome of each step, and the timing of the last rip |
+| `read <path>` | a file, or the listing of a directory; off when `players.conf` says `files off` |
+| `run <step>` | runs a step as `players.conf` writes it, for instance `run drv.sacd.tray 0` to close the tray; off unless `players.conf` says `commands on` |
+| `exec <program> [arguments]` | runs a program, without a shell, and returns its output and exit status, killing it after 30 seconds; off unless `players.conf` says `commands on` |
+| `write <path>` | stores what the client sends after the request line, until it closes its side, as an executable file, for instance `{ echo write /tmp/tool; cat tool; } \| nc -N <player> 2003`; off unless `players.conf` says `commands on` |
+
+A player that does not start the way it should can be looked at with `info`
+and `read`, and its section of `players.conf` changed on the stick, without
+rebuilding anything. `commands on` gives anyone on the network control of the
+player, and `read` can reach every file of it, its flash memory included:
+what is shared from it is the user's responsibility.
+
+The sections of `players.conf` come from the launch scripts of the
+[HiFi Haven thread](https://hifihaven.org/index.php?threads/rip-sacd-with-a-blu-ray-player.3652/)
+on ripping with these players. Only the Sony BDP-S390 has run this folder.
+
+On that player a rip runs at about 3.3 MB/s over Ethernet, and at 0.5 MB/s
+over Wi-Fi, where waiting for the network takes most of the time; `info`
+shows where the time goes. The player's one processor core then spends
+about half of it decrypting and a third sending, so reading ahead while
+sending does not help it.
 
 ## Corrections to the original behaviour
 
@@ -96,7 +147,8 @@ embedded and without the corrections, and runs `tools/fn_diff.py` and
 ## Continuous integration
 
 `.github/workflows/build.yml` runs `build/build.sh` on every pull request and
-on every push to `public`, and uploads the modules and the daemon as an
-artifact. The toolchain image is cached, so only the first run after a
-toolchain change builds GCC and glibc. It cannot run the comparison, since the original
+on every push to `public`, and uploads the `AutoScript` folder as an
+artifact. A push to `public` also moves the `latest` tag and replaces
+`AutoScript.zip` in the release of that name. The toolchain image is cached,
+so only the first run after a toolchain change builds GCC and glibc. It cannot run the comparison, since the original
 binary is not in the repository.

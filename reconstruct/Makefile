@@ -43,11 +43,15 @@ endif
 # the build that is compared with the original.
 ifeq ($(PARITY),1)
 PARITY_FLAG := -DSACD_PARITY
+else
+PLAYER_OBJS := tool/player.c
+VERSION ?= unknown
+VERSION_FLAG := -DDAEMON_VERSION=\"$(VERSION)\"
 endif
 
 CFLAGS  := -O0 -marm -march=armv6z -Wall -fno-unwind-tables -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE \
            -Itool -Ilibsacd -Ilibcommon -Ilibcommon/sys -Ilibid3 -Ilibdstdec \
-           -DLIBSACD_INTERNAL $(HUD_FLAG) $(PARITY_FLAG)
+           -DLIBSACD_INTERNAL $(HUD_FLAG) $(PARITY_FLAG) $(VERSION_FLAG)
 LDFLAGS := -lpthread $(HUD_LDFLAGS)
 
 BUILD   := build
@@ -112,6 +116,7 @@ TOOL_SRCS := \
 	tool/main.c \
 	$(HUD_OBJS) \
 	tool/install.c \
+	$(PLAYER_OBJS) \
 	tool/getopt.c \
 	tool/getopt1.c
 
@@ -154,6 +159,8 @@ endif
 
 $(TARGET): $(OBJS) $(BUILD)/sacd_read_ko.o $(FSFLIBGCC_OBJS)
 	$(LD) $(LDFLAGS) -export-dynamic -o $@ $(FSFLIBGCC_OBJS) $(OBJS) $(BUILD)/sacd_read_ko.o
+
+$(BUILD)/tool/player.o: tool/players.conf
 
 $(BUILD)/%.o: %.c
 	@mkdir -p $(dir $@)

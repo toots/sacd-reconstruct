@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -26,7 +28,16 @@ jobs:
         run: docker save sacd-build -o "$RUNNER_TEMP/sacd-build.tar"
       - uses: actions/upload-artifact@v4
         with:
-          name: build
-          path: |
-            out/sacd_extract
-            out/modules
+          name: AutoScript
+          path: out/AutoScript
+      - if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd out && zip -r "$RUNNER_TEMP/AutoScript.zip" AutoScript)
+          git tag -f latest
+          git push -f origin latest
+          notes="Built from $GITHUB_SHA by the build workflow."
+          gh release edit latest --notes "$notes" ||
+            gh release create latest --title latest --notes "$notes"
+          gh release upload latest "$RUNNER_TEMP/AutoScript.zip" --clobber
